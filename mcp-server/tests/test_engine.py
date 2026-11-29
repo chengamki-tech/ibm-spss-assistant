@@ -5,6 +5,7 @@ from spss_mcp.spss_engine import SPSSEngine, SPSSError
 def test_absent_runtime(monkeypatch):
     monkeypatch.delenv("SPSS_HOME", raising=False)
     monkeypatch.delenv("SPSS_PYTHON", raising=False)
+    monkeypatch.setenv("SPSS_AUTODETECT", "0")  # do not find a real install on dev machines
     engine = SPSSEngine()
     assert engine.status()["status"] == "disconnected"
     with pytest.raises(SPSSError, match="SPSS_PYTHON"):
@@ -112,3 +113,47 @@ def test_malformed_worker_response(fake_runtime):
         engine._responses.put(payload)
         with pytest.raises(SPSSError, match="Invalid"):
             engine._receive()
+
+
+def _fake_python(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("")
+    return path
+
+
+def test_discovery_precedence(tmp_path, monkeypatch):
+    from spss_mcp import spss_engine
+    for var in ("SPSS_PYTHON", "SPSS_HOME", "SPSS_AUTODETECT"):
+        monkeypatch.delenv(var, raising=False)
+    old = _fake_python(tmp_path / "SPSS Statistics" / "27" / "Python3" / "python3")
+    new = _fake_python(tmp_path / "SPSS Statistics" / "29" / "Python3" / "bin" / "python3")
+    monkeypatch.setitem(spss_engine._INSTALL_GLOBS, "nt", [str(tmp_path / "SPSS Statistics" / "*")])
+    monkeypatch.setitem(spss_engine._INSTALL_GLOBS, "darwin", [str(tmp_path / "SPSS Statistics" / "*")])
+    monkeypatch.setitem(spss_engine._INSTALL_GLOBS, "linux", [str(tmp_path / "SPSS Statistics" / "*")])
+    assert spss_engine.find_spss_python()[0] == new.resolve()  # newest version wins
+    monkeypatch.setenv("SPSS_HOME", str(old.parent.parent))
+    assert spss_engine.find_spss_python()[0] == old.resolve()
+    monkeypatch.setenv("SPSS_PYTHON", str(tmp_path / "missing"))
+    assert spss_engine.find_spss_python()[0] is None  # explicit config never falls back
+    monkeypatch.delenv("SPSS_PYTHON")
+    monkeypatch.delenv("SPSS_HOME")
+    monkeypatch.setenv("SPSS_AUTODETECT", "0")
+    assert spss_engine.find_spss_python()[0] is None
+
+
+def test_doctor(fake_runtime, capsys, monkeypatch, tmp_path):
+    from spss_mcp.server import doctor
+    assert doctor() == 0
+    assert "OK" in capsys.readouterr().out
+    monkeypatch.setenv("SPSS_PYTHON", str(tmp_path / "missing"))
+    assert doctor() == 1
+    assert "FAIL" in capsys.readouterr().out
+
+
+def test_status_reports_interpreter(fake_runtime):
+    engine = SPSSEngine()
+    engine.connect()
+    try:
+        assert engine.status()["spss_python"]
+    finally:
+        engine.disconnect()

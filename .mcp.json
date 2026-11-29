@@ -1,8 +1,12 @@
 {
   "mcpServers": {
     "spss": {
-      "command": "spss-mcp",
-      "args": [],
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/chengamki-tech/ibm-spss-assistant@main#subdirectory=mcp-server",
+        "spss-mcp"
+      ],
       "env": {
         "PYTHONIOENCODING": "utf-8"
       }

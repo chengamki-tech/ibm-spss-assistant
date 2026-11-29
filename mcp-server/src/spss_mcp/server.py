@@ -494,10 +494,46 @@ async def run():
         await server.run(read_stream, write_stream, server.create_initialization_options())
 
 
+def doctor():
+    """Print how the server would find SPSS; return a process exit code."""
+    import os
+    import subprocess
+    import sys
+    from .spss_engine import find_spss_python
+    print(f"spss-mcp server Python: {sys.executable} ({sys.version.split()[0]})")
+    interpreter, searched = find_spss_python()
+    print("Searched: " + "; ".join(searched))
+    if interpreter is None:
+        print("FAIL: no SPSS Python found. Set SPSS_PYTHON to the python executable inside your "
+              "IBM SPSS Statistics installation (for example .../Python3/python.exe).")
+        return 1
+    print(f"SPSS Python: {interpreter}")
+    try:
+        probe = subprocess.run([str(interpreter), "-c", "import spss, sys; print(sys.version.split()[0])"],
+                               capture_output=True, text=True, timeout=120,
+                               env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"FAIL: could not run SPSS Python: {exc}")
+        return 1
+    if probe.returncode != 0:
+        print("FAIL: `import spss` failed:\n" + (probe.stderr or probe.stdout).strip()[-2000:])
+        return 1
+    print(f"OK: `import spss` works (SPSS Python {probe.stdout.strip().splitlines()[-1] if probe.stdout.strip() else '?'}). "
+          "Call spss_connect from your MCP client.")
+    return 0
+
+
 def main():
     """Entry point for `spss-mcp` console script."""
     import asyncio
     import sys
+
+    if "--doctor" in sys.argv[1:]:
+        sys.exit(doctor())
+    if "--version" in sys.argv[1:]:
+        from importlib.metadata import version
+        print(version("spss-mcp-server"))
+        return
 
     # Force UTF-8 for stdio transport — avoids GBK/CP1252 encoding errors
     # on Windows with non-English locales when SPSS output contains \xa0 etc.

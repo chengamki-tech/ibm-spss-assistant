@@ -2,6 +2,13 @@
 
 ## 1.2.0 — Unreleased
 
+- Zero-install connection: `.mcp.json` and README use `uvx --from git+...` so Claude
+  Code/Desktop, Cursor and Codex connect without cloning or `pip install`.
+- Auto-detect standard IBM SPSS Statistics installs (newest first) when neither
+  `SPSS_PYTHON` nor `SPSS_HOME` is set; disable with `SPSS_AUTODETECT=0`.
+- `spss-mcp --doctor` reports which SPSS Python is used and whether `import spss` works;
+  `spss_status` shows the connected interpreter. Added `spss-mcp --version`.
+
 - SPSS command errors no longer kill the worker: the dataset stays loaded and the
   error includes SPSS's own messages. Only timeouts/crashes/protocol errors reset it.
 - One syntax module (`spss_mcp/syntax.py`) now backs both the quick tools and

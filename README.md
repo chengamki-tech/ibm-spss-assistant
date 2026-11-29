@@ -6,104 +6,84 @@ and reporting. No API key, cloud backend or network listener is required by the
 server. It starts and lists all 27 tools even when SPSS is absent; execution tools
 return actionable MCP errors until a licensed local runtime is connected.
 
-## Install
+## Quick connect (recommended)
 
-Use Python 3.10+ for the MCP server. IBM SPSS Statistics and its Python Integration
-Plug-in are required only for statistical execution and are licensed separately.
-The SPSS worker uses SPSS's own compatible Python interpreter, which can differ
-from the server's Python version. This project does not bundle SPSS.
+Requires [uv](https://docs.astral.sh/uv/getting-started/installation/) (`brew install uv`,
+or `winget install astral-sh.uv` on Windows). No clone or `pip install` is needed: `uvx`
+fetches and caches the server from GitHub on first start.
 
-From the repository root on macOS/Linux:
+**Claude Code** — one command:
+
+```sh
+claude mcp add spss --scope user -- uvx --from "git+https://github.com/chengamki-tech/ibm-spss-assistant@main#subdirectory=mcp-server" spss-mcp
+```
+
+Opening this repository in Claude Code also works: its [`.mcp.json`](.mcp.json) uses the
+same command.
+
+**Claude Desktop / Cursor** — add to `claude_desktop_config.json`
+(macOS `~/Library/Application Support/Claude/`, Windows `%APPDATA%\Claude\`) or
+`~/.cursor/mcp.json`, then restart the app:
+
+```json
+{
+  "mcpServers": {
+    "spss": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/chengamki-tech/ibm-spss-assistant@main#subdirectory=mcp-server", "spss-mcp"]
+    }
+  }
+}
+```
+
+If the app cannot find `uvx` (GUI apps often have a short PATH), use its absolute path,
+e.g. `/opt/homebrew/bin/uvx` (find it with `which uvx`, or `where uvx` on Windows).
+
+**Codex** — `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.spss]
+command = "uvx"
+args = ["--from", "git+https://github.com/chengamki-tech/ibm-spss-assistant@main#subdirectory=mcp-server", "spss-mcp"]
+tool_timeout_sec = 180
+```
+
+Then ask the agent to call `spss_connect`. The server finds standard IBM SPSS
+Statistics installs automatically (newest version first). If yours is elsewhere, add
+`"env": {"SPSS_PYTHON": "<absolute path to SPSS's python>"}` to the entry. Check what
+the server sees with:
+
+```sh
+uvx --from "git+https://github.com/chengamki-tech/ibm-spss-assistant@main#subdirectory=mcp-server" spss-mcp --doctor
+```
+
+The server starts and lists all 27 tools even without SPSS; only execution needs a
+licensed IBM SPSS Statistics with the Python Integration Plug-in (not bundled).
+
+## Install from source (development)
+
+Use Python 3.10+. The SPSS worker runs in SPSS's own Python, which may differ.
 
 ```sh
 python3 -m venv mcp-server/.venv
 cd mcp-server
 .venv/bin/python -m pip install -e '.[dev]'
 .venv/bin/python -m pytest -q
-.venv/bin/spss-mcp
+.venv/bin/spss-mcp --doctor
 ```
 
-On Windows PowerShell:
-
-```powershell
-py -3 -m venv mcp-server/.venv
-cd mcp-server
-.venv\Scripts\python.exe -m pip install -e '.[dev]'
-.venv\Scripts\python.exe -m pytest -q
-.venv\Scripts\spss-mcp.exe
-```
-
-The final command waits for MCP messages on stdin. A quiet terminal is expected.
-`python -m spss_mcp` is an equivalent entry point. For runtime-only installation,
-use `pip install -e .` without `[dev]`.
-
-## Configure a client
-
-Replace every example path with an **absolute path on your machine**. Client
-processes may have a different PATH and working directory from your terminal.
-`SPSS_PYTHON` must point to the executable that can import IBM's `spss` module,
-not the server virtual environment's Python. See your SPSS release's Python
-Integration documentation for its supported interpreter and runtime setup.
-The repository `.mcp.json` is a PATH-based template; use the absolute executable
-path below if the client cannot find `spss-mcp`. Restart the client after configuration changes. Set client tool-call timeouts
-longer than `SPSS_TIMEOUT` when running lengthy procedures.
-
-### Claude Desktop
-
-Edit `claude_desktop_config.json` through Desktop's developer settings
-(macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`;
-Windows: `%APPDATA%\Claude\claude_desktop_config.json`). Merge this entry with
-any existing `mcpServers`:
-
-```json
-{
-  "mcpServers": {
-    "spss": {
-      "command": "/absolute/path/ibm-spss-assistant/mcp-server/.venv/bin/spss-mcp",
-      "env": {
-        "SPSS_PYTHON": "/absolute/path/to/SPSS/Python3/bin/python3"
-      }
-    }
-  }
-}
-```
-
-On Windows, use the command
-`C:\\absolute\\path\\ibm-spss-assistant\\mcp-server\\.venv\\Scripts\\spss-mcp.exe`
-and an SPSS Python executable such as
-`C:\\absolute\\path\\SPSS\\Python3\\python.exe` (JSON backslashes must be escaped).
-See [Claude Desktop local MCP setup](https://modelcontextprotocol.io/docs/develop/connect-local-servers).
-
-### Cursor
-
-Place the same JSON object in project `.cursor/mcp.json` or user
-`~/.cursor/mcp.json`. Enable `spss` in Cursor's MCP settings and review tool
-permissions. See [Cursor MCP documentation](https://cursor.com/docs/context/mcp).
-
-### Codex
-
-Add this to `~/.codex/config.toml`:
-
-```toml
-[mcp_servers.spss]
-command = "/absolute/path/ibm-spss-assistant/mcp-server/.venv/bin/spss-mcp"
-tool_timeout_sec = 180
-
-[mcp_servers.spss.env]
-SPSS_PYTHON = "/absolute/path/to/SPSS/Python3/bin/python3"
-```
-
-For Windows, use a TOML literal string such as
-`command = 'C:\absolute\path\ibm-spss-assistant\mcp-server\.venv\Scripts\spss-mcp.exe'`
-and set `SPSS_PYTHON` similarly. Check discovery with `codex mcp list`.
-See [official OpenAI MCP configuration](https://developers.openai.com/codex/mcp).
+On Windows use `.venv\Scripts\python.exe` and `.venv\Scripts\spss-mcp.exe`. To point
+a client at a source checkout, use the absolute path of `.venv/bin/spss-mcp` as
+`command`. `spss-mcp` waits silently for MCP messages on stdin; `python -m spss_mcp`
+is equivalent.
 
 ## Configuration
 
 | Environment variable | Behavior |
 | --- | --- |
-| `SPSS_PYTHON` | Absolute SPSS-compatible Python executable; takes precedence over home-directory discovery. |
-| `SPSS_HOME` | Optional installation directory; checks `Python3`, `Python`, `bin` and the directory itself for `python.exe`, `python3` or `python`. Use `SPSS_PYTHON` for other layouts. `spss_connect(spss_home=...)` overrides this directory. |
+| `SPSS_PYTHON` | Absolute SPSS-compatible Python executable; highest precedence, never falls back. |
+| `SPSS_HOME` | Optional installation directory; checks `Python3`, `Python3/bin`, `Python`, `bin` and the directory itself for `python.exe`, `python3` or `python`. Use `SPSS_PYTHON` for other layouts. `spss_connect(spss_home=...)` overrides this directory. |
+| `SPSS_AUTODETECT` | Default `1`: when neither variable above is set, search standard install folders (`C:\Program Files\IBM\SPSS Statistics\<ver>`, `/Applications/IBM SPSS Statistics*`, `/opt/IBM/SPSS/Statistics/<ver>`). Set `0` to disable. |
 | `SPSS_TIMEOUT` | Worker startup and command timeout in seconds; default 120, greater than 0 and at most 3600. |
 | `SPSS_DATA_ROOT` | Optional existing absolute directory restricting structured file tools; resolved paths, including symlinks, must stay inside it. |
 | `SPSS_ALLOW_SYNTAX` | Default `1`; set `0` to disable unrestricted `spss_execute_syntax`. |
