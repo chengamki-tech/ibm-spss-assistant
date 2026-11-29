@@ -1,85 +1,80 @@
-"""Output export tools."""
+"""Output export tools.
+
+``html`` and ``txt`` are written from the output this session captured, so they
+work in every SPSS mode. The other formats use ``OUTPUT EXPORT``, which needs an
+SPSS Viewer document and may be unavailable when SPSS runs headless through
+Python Integration.
+"""
 
 from __future__ import annotations
+
+from pathlib import Path
 
 from ..validation import data_path
 from ..spss_engine import SPSSError
 
+# format -> (OUTPUT EXPORT subcommand, contents, uses DOCUMENTFILE)
+_VIEWER = {
+    "doc": ("DOC", "VISIBLE", True),
+    "docx": ("DOC", "VISIBLE", True),
+    "pdf": ("PDF", "VISIBLE", True),
+    "xlsx": ("XLSX", "VISIBLE", True),
+    "png": ("PNG", "ALL", False),
+    "emf": ("EMF", "ALL", False),
+}
+_CHARTS = {"png", "emf"}
+
+
+def _viewer_export(engine, fmt, file_path):
+    sub, contents, document = _VIEWER[fmt]
+    path = data_path(file_path, output=True)
+    if document:
+        target = f"/{sub} DOCUMENTFILE='{path}'"
+    else:
+        # Images are written as <root><suffix>.<ext>; strip the extension for IMAGEROOT.
+        root = Path(path).with_suffix("").as_posix() if Path(path).suffix else path
+        target = f"/{sub} IMAGEROOT='{root}'"
+    syntax = f"OUTPUT EXPORT\n  /CONTENTS EXPORT={contents}\n  {target}."
+    try:
+        engine.execute(syntax, capture=False)
+    except SPSSError as exc:
+        raise SPSSError(
+            f"{exc}\n\nOUTPUT EXPORT needs an SPSS Viewer, which headless Python Integration "
+            "may not provide. Use format 'html' or 'txt' instead.") from exc
+    return path
+
 
 def export_output(engine, format: str, file_path: str) -> str:
-    """Export the current SPSS output to a file.
+    """Export the output of this session.
 
-    Parameters
-    ----------
-    format    : str  'html', 'docx', 'pdf', 'png', 'emf'
-    file_path : str  Absolute destination path.
+    html/txt: written from captured output (always available).
+    doc/docx/pdf/xlsx/png/emf: SPSS OUTPUT EXPORT (requires a Viewer).
     """
-    file_path = data_path(file_path, output=True)
     fmt = format.lower().strip()
-
-    if fmt == "html":
-        syntax = (
-            f"OUTPUT EXPORT\n"
-            f"  /CONTENTS EXPORT=VISIBLE\n"
-            f"  /HTML DOCUMENTFILE='{file_path}'\n"
-            f"  IMAGES=EMBEDDED."
-        )
-    elif fmt == "docx":
-        syntax = (
-            f"OUTPUT EXPORT\n"
-            f"  /CONTENTS EXPORT=VISIBLE\n"
-            f"  /DOCX DOCUMENTFILE='{file_path}'."
-        )
-    elif fmt == "pdf":
-        syntax = (
-            f"OUTPUT EXPORT\n"
-            f"  /CONTENTS EXPORT=VISIBLE\n"
-            f"  /PDF DOCUMENTFILE='{file_path}'."
-        )
-    elif fmt == "png":
-        syntax = (
-            f"OUTPUT EXPORT\n"
-            f"  /CONTENTS EXPORT=ALL\n"
-            f"  /PNG IMAGFILE='{file_path}' WIDTH=1200 HEIGHT=800."
-        )
-    elif fmt == "emf":
-        syntax = (
-            f"OUTPUT EXPORT\n"
-            f"  /CONTENTS EXPORT=ALL\n"
-            f"  /EMF IMAGFILE='{file_path}'."
-        )
-    else:
-        raise SPSSError("Unsupported format. Use html, docx, pdf, png, emf.")
-
-    engine.execute(syntax, capture=False)
-    return f"Output exported to: {file_path} ({fmt})"
+    if fmt in {"html", "txt"}:
+        path = data_path(file_path, output=True).replace("''", "'")
+        engine.export_log(path, fmt)
+        return f"Output exported to: {path} ({fmt})"
+    if fmt not in _VIEWER:
+        raise SPSSError("Unsupported format. Use html, txt, doc, docx, pdf, xlsx, png or emf.")
+    path = _viewer_export(engine, fmt, file_path)
+    return f"Output exported to: {path} ({fmt})"
 
 
 def export_chart(engine, format: str, file_path: str) -> str:
-    """Export only charts from the current output."""
-    file_path = data_path(file_path, output=True)
+    """Export charts from the Viewer as image files (png or emf)."""
     fmt = format.lower().strip()
-
-    if fmt == "png":
-        syntax = (
-            f"OUTPUT EXPORT\n"
-            f"  /CONTENTS EXPORT=ALL\n"
-            f"  /PNG IMAGFILE='{file_path}' WIDTH=1200 HEIGHT=800."
-        )
-    elif fmt == "emf":
-        syntax = (
-            f"OUTPUT EXPORT\n"
-            f"  /CONTENTS EXPORT=ALL\n"
-            f"  /EMF IMAGFILE='{file_path}'."
-        )
-    else:
+    if fmt not in _CHARTS:
         raise SPSSError("Chart export supports png and emf only.")
-
-    engine.execute(syntax, capture=False)
-    return f"Chart exported to: {file_path}"
+    path = _viewer_export(engine, fmt, file_path)
+    return f"Charts exported with file root: {path}"
 
 
 def clear_output(engine) -> str:
-    """Clear all output in the SPSS output viewer."""
-    engine.execute("OUTPUT CLOSE ALL.", capture=False)
-    return "Output viewer cleared."
+    """Forget captured output and close Viewer documents where available."""
+    cleared = engine.clear_log()
+    try:
+        engine.execute("OUTPUT CLOSE ALL.", capture=False)
+    except SPSSError:
+        pass  # No Viewer in headless mode; the captured log is already cleared.
+    return f"Output cleared ({cleared} captured blocks)."

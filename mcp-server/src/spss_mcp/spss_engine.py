@@ -14,6 +14,10 @@ class SPSSError(Exception):
     """Actionable local SPSS failure."""
 
 
+class SPSSCommandError(SPSSError):
+    """SPSS rejected a command; the worker and active dataset remain usable."""
+
+
 class SPSSEngine:
     def __init__(self):
         self._proc = None
@@ -79,7 +83,7 @@ class SPSSEngine:
             if not isinstance(reply, dict) or not isinstance(reply.get("ok"), bool):
                 raise ValueError("invalid response envelope")
             if not reply["ok"]:
-                raise SPSSError(str(reply.get("error", "SPSS execution failed")))
+                raise SPSSCommandError(str(reply.get("error", "SPSS execution failed")))
             return reply
         except queue.Empty as exc:
             raise SPSSError("SPSS worker timed out. Command outcome is unknown; inspect saved data before retrying.") from exc
@@ -98,10 +102,15 @@ class SPSSEngine:
                     "execute": ("output", str),
                     "get_variables": ("variables", list),
                     "get_case_count": ("count", int),
+                    "export_log": ("path", str),
+                    "clear_log": ("cleared", int),
                 }[request["cmd"]]
                 if key not in reply or type(reply[key]) is not expected:
                     raise SPSSError("Invalid SPSS worker response payload; reconnect before retrying.")
                 return reply
+            except SPSSCommandError:
+                # The worker answered normally: keep it (and the loaded data) alive.
+                raise
             except (OSError, SPSSError) as exc:
                 self.disconnect()
                 raise SPSSError(str(exc)) from exc
@@ -116,6 +125,13 @@ class SPSSEngine:
 
     def get_case_count(self):
         return self._command({"cmd": "get_case_count"})["count"]
+
+    def export_log(self, path, fmt):
+        """Write the output captured in this session to a new html or txt file."""
+        return self._command({"cmd": "export_log", "path": path, "format": fmt})["path"]
+
+    def clear_log(self):
+        return self._command({"cmd": "clear_log"})["cleared"]
 
     def is_connected(self):
         return self._proc is not None and self._proc.poll() is None

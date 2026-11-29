@@ -119,9 +119,21 @@ Paths must be absolute. Structured save/export tools reject existing destination
 choose a new path. This check is not protection against another local process
 racing file creation. SPSS itself may produce sidecar files when exporting images.
 Calls are serialized against one persistent worker and dataset. The worker does
-not attach to an existing GUI session. On timeout/error it is stopped, so reconnect
-and reopen data; a timed-out command may already have changed files. Commands are
-never retried automatically. Save important work explicitly.
+not attach to an existing GUI session. When SPSS rejects a command (for example a
+typo in a variable name) the error, including SPSS's own messages, is returned and
+the worker and active dataset stay loaded. Only on a timeout, crash or protocol
+failure is the worker stopped; then reconnect and reopen data (a timed-out command
+may already have changed files). Commands are never retried automatically. Save
+important work explicitly.
+
+### Exporting output
+
+`spss_export_output` with `html` or `txt` writes everything the structured tools and
+raw syntax returned in this session (since connect or `spss_clear_output`). This
+works with headless Python Integration. `doc`/`docx`, `pdf`, `xlsx`, `png` and `emf`
+use SPSS `OUTPUT EXPORT`, which needs an SPSS Viewer document and can fail in
+headless mode; the error then suggests `html`. Chart exports treat the file path as
+an image name root, so SPSS adds a suffix to each chart file.
 
 ## Usage
 

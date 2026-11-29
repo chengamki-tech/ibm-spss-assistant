@@ -1,7 +1,7 @@
 """
 SPSS Persistent Worker
 
-Runs inside IBM SPSS's bundled Python (3.8) as a long-lived subprocess.
+Runs inside IBM SPSS's bundled Python (3.8+; keep this file 3.8-compatible) as a long-lived subprocess.
 Reads JSON commands from stdin, executes SPSS syntax, returns JSON results
 via stdout.  Keeps the SPSS processor alive across calls so that data loaded
 in one command is available to the next.
@@ -53,35 +53,72 @@ def _write_response(obj):
     _out.flush()
 
 
+# HTML of every captured command since connect/clear, used by export_log.
+_LOG = []
+_LOG_LIMIT = 50 * 1024 * 1024  # characters; oldest fragments are dropped first
+
+
+def _remember(html):
+    if not html.strip():
+        return
+    _LOG.append(html)
+    while len(_LOG) > 1 and sum(len(h) for h in _LOG) > _LOG_LIMIT:
+        _LOG.pop(0)
+
+
 def _capture_execute(syntax):
-    """Execute syntax with OMS output capture, return cleaned text."""
+    """Execute syntax with OMS output capture, return cleaned text.
+
+    On SPSS errors the captured output (which holds SPSS's own error and
+    warning text) is attached to the raised message.
+    """
     with tempfile.TemporaryDirectory(prefix="spss-mcp-") as directory:
         out_file = os.path.join(directory, "output.html")
         out_path = out_file.replace("\\", "/").replace("'", "''")
+        error = None
+        spss.Submit("OMS /SELECT ALL /DESTINATION FORMAT=HTML OUTFILE='{}'.".format(out_path))
         try:
-            spss.Submit("OMS /SELECT ALL /DESTINATION FORMAT=HTML OUTFILE='{}'.".format(out_path))
             spss.Submit(syntax)
+        except Exception as exc:
+            error = exc
         finally:
             spss.Submit("OMSEND.")
-        return _read_and_clean(out_file)
+        html = _read(out_file) if os.path.isfile(out_file) else None
+        text = _html_to_text(html or "")
+        if html:
+            _remember(html)
+        if error is not None:
+            message = "SPSS error: {}".format(error)
+            if text:
+                message += "\n\nSPSS output:\n" + text
+            raise RuntimeError(message)
+        if html is None:
+            raise RuntimeError("SPSS produced no output file; command outcome is unknown.")
+        return text
 
 
-def _read_and_clean(path):
-    """Read OMS HTML output and convert to plain text."""
-    if not os.path.isfile(path):
-        raise RuntimeError("SPSS produced no output file; command outcome is unknown.")
+def _read(path):
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
-            html = f.read()
+            return f.read()
     except Exception as exc:
         raise RuntimeError("Could not read SPSS output: {}".format(exc))
-    finally:
-        try:
-            os.unlink(path)
-        except OSError:
-            pass
 
-    return _html_to_text(html)
+
+def _export_log(path, fmt):
+    if not _LOG:
+        raise RuntimeError("No captured output to export yet; run an analysis first.")
+    if fmt == "html":
+        body = "\n<hr>\n".join(_LOG)
+        content = ("<!doctype html>\n<html><head><meta charset=\"utf-8\">"
+                   "<title>SPSS output</title></head><body>\n" + body + "\n</body></html>\n")
+    elif fmt == "txt":
+        content = "\n\n".join(_html_to_text(h) for h in _LOG) + "\n"
+    else:
+        raise RuntimeError("Unsupported log format: {}".format(fmt))
+    with open(path, "x", encoding="utf-8") as f:  # never overwrite
+        f.write(content)
+    return path
 
 
 def _html_to_text(html):
@@ -177,6 +214,15 @@ def main():
             elif cmd == "get_case_count":
                 count = _get_case_count()
                 _write_response({"ok": True, "count": count})
+
+            elif cmd == "export_log":
+                path = _export_log(req.get("path", ""), req.get("format", ""))
+                _write_response({"ok": True, "path": path})
+
+            elif cmd == "clear_log":
+                count = len(_LOG)
+                del _LOG[:]
+                _write_response({"ok": True, "cleared": count})
 
             elif cmd == "quit":
                 _write_response({"ok": True, "status": "bye"})

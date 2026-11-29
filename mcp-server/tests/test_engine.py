@@ -30,12 +30,41 @@ def test_real_worker_with_mock_integration(fake_runtime):
     assert not engine.is_connected()
 
 
-def test_execution_failure_no_retry(fake_runtime):
+def test_command_error_keeps_worker_and_data(fake_runtime):
+    from spss_mcp.spss_engine import SPSSCommandError
     engine = SPSSEngine()
     engine.connect()
-    with pytest.raises(SPSSError, match="mock SPSS failure"):
-        engine.execute("FAIL.")
-    assert not engine.is_connected()
+    try:
+        process = engine._proc
+        with pytest.raises(SPSSCommandError, match="mock SPSS failure") as info:
+            engine.execute("FAIL.")
+        assert "SPSS output" in str(info.value)  # SPSS's own messages are surfaced
+        assert engine.is_connected() and engine._proc is process  # no restart, no retry
+        assert engine.get_case_count() == 42
+    finally:
+        engine.disconnect()
+
+
+def test_session_log_export_and_clear(fake_runtime, tmp_path):
+    engine = SPSSEngine()
+    engine.connect()
+    try:
+        with pytest.raises(SPSSError, match="No captured output"):
+            engine.export_log(str(tmp_path / "empty.html"), "html")
+        engine.execute("DESCRIPTIVES ALL.")
+        html = tmp_path / "out.html"
+        txt = tmp_path / "out.txt"
+        engine.export_log(str(html), "html")
+        engine.export_log(str(txt), "txt")
+        assert "分析 &amp; results" in html.read_text(encoding="utf-8")
+        assert "分析 & results" in txt.read_text(encoding="utf-8")
+        with pytest.raises(SPSSError):
+            engine.export_log(str(html), "html")  # never overwrites
+        assert engine.is_connected()
+        assert engine.clear_log() == 1
+        assert engine.clear_log() == 0
+    finally:
+        engine.disconnect()
 
 
 def test_timeout_reaps_worker(fake_runtime):

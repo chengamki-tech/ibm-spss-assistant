@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.2.0 — Unreleased
+
+- SPSS command errors no longer kill the worker: the dataset stays loaded and the
+  error includes SPSS's own messages. Only timeouts/crashes/protocol errors reset it.
+- One syntax module (`spss_mcp/syntax.py`) now backs both the quick tools and
+  `spss_run_analysis`, so they can no longer drift apart.
+- Fix invalid generated syntax: ROC `/CRITERIA` and `/PRINT`, COXREG `/PRINT` and
+  `/PLOT HAZARD`, TREE `/TREE` and `/GROWTHLIMIT`, TWOSTEP `/PRINT` (and `FIXED=n`
+  when `n_clusters` is given, no fixed save-variable name), DISCRIMINANT group range,
+  OUTPUT EXPORT (`/DOC`, `IMAGEROOT` instead of the non-existent `IMAGFILE`/`WIDTH`).
+- Ordinal logistic in `spss_run_analysis` no longer ignores `covariates`; binary
+  logistic now adds `factors` to the model as `/CATEGORICAL`.
+- `spss_means_compare` now outputs the ANOVA table it advertised; Explore without a
+  group omits group-only subcommands; Wilcoxon/Friedman variable counts are checked.
+- New `html`/`txt` export from the session's captured output (works headless);
+  added `xlsx`; `spss_clear_output` also clears the captured log.
+
 ## 1.1.0 — Unreleased
 
 - Local stdio tool discovery works independently of SPSS installation.

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "spss-mcp-server"
-version = "1.1.0"
+version = "1.2.0"
 description = "Local stdio MCP tools for IBM SPSS Statistics"
 readme = "README.md"
 license = "MIT"

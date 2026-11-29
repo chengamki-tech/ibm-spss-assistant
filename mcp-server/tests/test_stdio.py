@@ -49,4 +49,7 @@ async def test_full_stdio_with_mock_spss(fake_runtime):
                 failed = await client.call_tool("spss_execute_syntax", {"syntax": "FAIL."})
                 assert failed.isError
                 assert "mock SPSS failure" in failed.content[0].text
+                # A rejected command must not drop the session.
+                assert "connected" in (await client.call_tool("spss_status", {})).content[0].text
+                assert not (await client.call_tool("spss_descriptives", {})).isError
                 assert not (await client.call_tool("spss_disconnect", {})).isError

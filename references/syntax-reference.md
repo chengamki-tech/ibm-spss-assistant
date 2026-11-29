@@ -94,7 +94,7 @@ OUTPUT EXPORT /CONTENTS EXPORT=VISIBLE
   /DOCX DOCUMENTFILE='results.docx'.            * 导出 Word.
 OUTPUT EXPORT /CONTENTS EXPORT=VISIBLE
   /HTML DOCUMENTFILE='results.html'.            * 导出 HTML.
-OUTPUT EXPORT /PNG IMAGFILE='chart.png'.         * 导出图片.
+OUTPUT EXPORT /PNG IMAGEROOT='chart'.            * 导出图片.
 ```
 
 ## 常用子命令速查

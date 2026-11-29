@@ -212,16 +212,15 @@ SET CBACK=WHITE CBRUSH=BLUE CBARS=1.
 ### 4.2 导出设置
 
 ```spss
-* 导出为高分辨率 PNG.
+* 导出为高分辨率 PNG（IMAGEROOT 是文件名前缀，SPSS 会自动追加编号）.
 OUTPUT EXPORT
   /CONTENTS EXPORT=ALL
-  /PNG IMAGFILE='C:\output\chart.png'
-  WIDTH=1200 HEIGHT=800 PERCENT=100.
+  /PNG IMAGEROOT='C:\output\chart' PERCENTSIZE=200.
 
 * 导出为矢量格式 (推荐用于论文).
 OUTPUT EXPORT
   /CONTENTS EXPORT=ALL
-  /EMF IMAGFILE='C:\output\chart.emf'.
+  /EMF IMAGEROOT='C:\output\chart'.
 
 * 导出为 PDF.
 OUTPUT EXPORT

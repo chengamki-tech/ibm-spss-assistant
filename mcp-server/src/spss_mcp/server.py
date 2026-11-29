@@ -291,17 +291,17 @@ TOOLS: list[Tool] = [
     ),
     Tool(
         name="spss_logistic",
-        description="Run logistic regression with model fit statistics, classification table, and OR confidence intervals. Supports both binary (0/1) and ordinal (3+ levels) dependent variables. Auto-detects DV type.",
+        description="Run binary (LOGISTIC REGRESSION) or ordinal (PLUM) logistic regression with fit statistics and odds-ratio CIs. Specify dv_type explicitly.",
         inputSchema={
             "type": "object",
             "properties": {
                 "dv": {"type": "string", "description": "Dependent variable (binary or ordinal)."},
                 "ivs": {"type": "string", "description": "Comma-separated independent variable names."},
-                "dv_type": {"type": "string", "enum": ["auto", "binary", "ordinal"], "default": "auto", "description": "'binary' for 0/1 DV (LOGISTIC REGRESSION), 'ordinal' for 3+ ordered levels (PLUM), 'auto' to detect automatically."},
-                "factors": {"type": "string", "default": "", "description": "Comma-separated categorical IV names for ordinal regression (PLUM ... BY ...). Ignored for binary."},
-                "covariates": {"type": "string", "default": "", "description": "Comma-separated continuous IV names for ordinal regression (PLUM ... WITH ...). Ignored for binary."},
+                "dv_type": {"type": "string", "enum": ["binary", "ordinal"], "description": "'binary' for a two-category DV (LOGISTIC REGRESSION), 'ordinal' for 3+ ordered levels (PLUM)."},
+                "factors": {"type": "string", "default": "", "description": "Comma-separated categorical predictors (binary: /CATEGORICAL; ordinal: PLUM ... BY ...). Added to the model with ivs."},
+                "covariates": {"type": "string", "default": "", "description": "Comma-separated continuous predictors, added to the model with ivs."},
             },
-            "required": ["dv", "ivs"],
+            "required": ["dv", "ivs", "dv_type"],
         },
     ),
     Tool(
@@ -360,11 +360,11 @@ TOOLS: list[Tool] = [
     # ── Export ──
     Tool(
         name="spss_export_output",
-        description="Export the current SPSS output to a file. Supported formats: html, docx, pdf, png, emf.",
+        description="Export this session's output to a new file. 'html' and 'txt' always work (written from captured output); doc/docx/pdf/xlsx/png/emf use SPSS OUTPUT EXPORT and need an SPSS Viewer.",
         inputSchema={
             "type": "object",
             "properties": {
-                "format": {"type": "string", "description": "Export format: 'html', 'docx', 'pdf', 'png', 'emf'."},
+                "format": {"type": "string", "enum": ["html", "txt", "doc", "docx", "pdf", "xlsx", "png", "emf"], "description": "Export format."},
                 "file_path": {"type": "string", "description": "Absolute path for the output file."},
             },
             "required": ["format", "file_path"],
@@ -372,11 +372,11 @@ TOOLS: list[Tool] = [
     ),
     Tool(
         name="spss_export_chart",
-        description="Export only charts from the current SPSS output. Supported formats: png, emf.",
+        description="Export charts from the SPSS Viewer as png or emf images (file path is used as the image name root). Needs an SPSS Viewer.",
         inputSchema={
             "type": "object",
             "properties": {
-                "format": {"type": "string", "description": "'png' or 'emf'."},
+                "format": {"type": "string", "enum": ["png", "emf"], "description": "Image format."},
                 "file_path": {"type": "string", "description": "Absolute path for the chart file."},
             },
             "required": ["format", "file_path"],
@@ -384,7 +384,7 @@ TOOLS: list[Tool] = [
     ),
     Tool(
         name="spss_clear_output",
-        description="Clear all output from the SPSS output viewer.",
+        description="Clear output captured in this session (used by html/txt export) and close Viewer documents where available.",
         inputSchema={"type": "object", "properties": {}},
     ),
 ]
@@ -410,10 +410,6 @@ for tool in TOOLS:
         tool.description = "Open an absolute .sav, .xls or .xlsx path. Delimited files require explicit GET DATA syntax with a variable schema."
     if tool.name == "spss_regression":
         tool.description = "Run linear regression with model summary, ANOVA and coefficients. Use raw syntax for additional diagnostics."
-    if tool.name == "spss_logistic":
-        tool.description = "Run binary or ordinal logistic regression. Specify dv_type explicitly."
-        tool.inputSchema["properties"]["dv_type"] = {"type": "string", "enum": ["binary", "ordinal"]}
-        tool.inputSchema["required"].append("dv_type")
 
 
 HANDLERS = {
