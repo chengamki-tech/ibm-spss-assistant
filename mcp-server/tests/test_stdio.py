@@ -12,8 +12,12 @@ from spss_mcp.server import TOOLS
 @pytest.mark.anyio
 @pytest.mark.parametrize("console", [False, True])
 async def test_discovery_without_spss(tmp_path, console):
-    executable = str(Path(sys.executable).with_name("spss-mcp.exe" if os.name == "nt" else "spss-mcp")) if console else sys.executable
-    env = {"SPSS_HOME": str(tmp_path / "absent"), "SPSS_PYTHON": str(tmp_path / "absent-python"), "PYTHONIOENCODING": "utf-8"}
+    import sysconfig
+    # Console scripts live in Scripts\ on Windows, next to python elsewhere.
+    script = Path(sysconfig.get_path("scripts")) / ("spss-mcp.exe" if os.name == "nt" else "spss-mcp")
+    executable = str(script) if console else sys.executable
+    env = {"SPSS_HOME": str(tmp_path / "absent"), "SPSS_PYTHON": str(tmp_path / "absent-python"), "PYTHONIOENCODING": "utf-8",
+           **{k: os.environ[k] for k in ("SYSTEMROOT", "COMSPEC") if k in os.environ}}
     params = StdioServerParameters(command=executable, args=[] if console else ["-m", "spss_mcp"], env=env, cwd=str(tmp_path))
     with anyio.fail_after(20):
         async with stdio_client(params) as (read, write):
